@@ -1,0 +1,181 @@
+version: "3.9"
+
+services:
+  # ---------------------------------------------------------------------------
+  # Infrastructure
+  # ---------------------------------------------------------------------------
+  mysql-command:
+    image: mysql:8.0
+    container_name: mysql-command
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_COMMAND_DB:-iam}
+      MYSQL_USER: ${MYSQL_COMMAND_USER:-command_user}
+      MYSQL_PASSWORD: ${MYSQL_COMMAND_PASSWORD:-command_pass}
+    ports:
+      - "${MYSQL_COMMAND_PORT:-3306}:3306"
+    volumes:
+      - mysql-command-data:/var/lib/mysql
+      - ./docker/init-scripts/mysql-command:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql-projection:
+    image: mysql:8.0
+    container_name: mysql-projection
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_PROJECTION_DB:-projection}
+      MYSQL_USER: ${MYSQL_PROJECTION_USER:-projection_user}
+      MYSQL_PASSWORD: ${MYSQL_PROJECTION_PASSWORD:-projection_pass}
+    ports:
+      - "${MYSQL_PROJECTION_PORT:-3307}:3306"
+    volumes:
+      - mysql-projection-data:/var/lib/mysql
+      - ./docker/init-scripts/mysql-projection:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql-auth:
+    image: mysql:8.0
+    container_name: mysql-auth
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_AUTH_DB:-auth}
+      MYSQL_USER: ${MYSQL_AUTH_USER:-auth_user}
+      MYSQL_PASSWORD: ${MYSQL_AUTH_PASSWORD:-auth_pass}
+    ports:
+      - "${MYSQL_AUTH_PORT:-3308}:3306"
+    volumes:
+      - mysql-auth-data:/var/lib/mysql
+      - ./docker/init-scripts/mysql-auth:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    container_name: rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-rabbit}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rabbit_pass}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MGMT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  reverse-proxy:
+    image: nginx:alpine
+    container_name: reverse-proxy
+    restart: unless-stopped
+    ports:
+      - "${PROXY_PORT:-80}:80"
+    volumes:
+      - ./docker/configs/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - iam
+      - projection
+      - auth
+
+  # ---------------------------------------------------------------------------
+  # Application Services
+  # ---------------------------------------------------------------------------
+  iam:
+    build:
+      context: .
+      dockerfile: packages/business/iam/Dockerfile
+    container_name: iam
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: mysql-command
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_COMMAND_DB:-iam}
+      DB_USER: ${MYSQL_COMMAND_USER:-command_user}
+      DB_PASSWORD: ${MYSQL_COMMAND_PASSWORD:-command_pass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-rabbit}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_pass}
+    ports:
+      - "${IAM_PORT:-3001}:3000"
+    depends_on:
+      mysql-command:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  projection:
+    build:
+      context: .
+      dockerfile: packages/business/projection/Dockerfile
+    container_name: projection
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: mysql-projection
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_PROJECTION_DB:-projection}
+      DB_USER: ${MYSQL_PROJECTION_USER:-projection_user}
+      DB_PASSWORD: ${MYSQL_PROJECTION_PASSWORD:-projection_pass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-rabbit}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_pass}
+    ports:
+      - "${PROJECTION_PORT:-3002}:3000"
+    depends_on:
+      mysql-projection:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  auth:
+    build:
+      context: .
+      dockerfile: packages/adapters/auth/Dockerfile
+    container_name: auth
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: mysql-auth
+      DB_PORT: 3306
+      DB_NAME: ${MYSQL_AUTH_DB:-auth}
+      DB_USER: ${MYSQL_AUTH_USER:-auth_user}
+      DB_PASSWORD: ${MYSQL_AUTH_PASSWORD:-auth_pass}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-rabbit}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-rabbit_pass}
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+    ports:
+      - "${AUTH_PORT:-3003}:3000"
+    depends_on:
+      mysql-auth:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  mysql-command-data:
+  mysql-projection-data:
+  mysql-auth-data:
+  rabbitmq-data:

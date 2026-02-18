@@ -1,5 +1,10 @@
 myapp-monorepo/
 │
+├── docker-compose.yml                          ← Orchestrierung aller Services
+├── docker-compose.override.yml                 ← Dev-Overrides (Volumes, Hot-Reload)
+├── .env.example                                ← Umgebungsvariablen-Vorlage
+├── .gitignore
+│
 ├── apps/
 │   ├── customer-portal/
 │   ├── customer-bff/
@@ -14,6 +19,8 @@ myapp-monorepo/
 │   │   │   └── interfaces/
 │   │   │
 │   │   ├── iam/
+│   │   │   ├── Dockerfile
+│   │   │   ├── Dockerfile.dev
 │   │   │   ├── public/                         ← Einstiegspunkt (Front-Controller, Bootstrap)
 │   │   │   ├── specs/
 │   │   │   │   └── openapi.yaml
@@ -48,6 +55,8 @@ myapp-monorepo/
 │   │   │               └── kafka/
 │   │   │
 │   │   └── projection/                          ← Read-Side (CQRS)
+│   │       ├── Dockerfile
+│   │       ├── Dockerfile.dev
 │   │       ├── public/                         ← Einstiegspunkt
 │   │       ├── specs/
 │   │       │   └── openapi.yaml               ← Read API (Users, etc.)
@@ -89,6 +98,8 @@ myapp-monorepo/
 │   │   │   ├── sendgrid/
 │   │   │   └── mailgun/
 │   │   ├── auth/                              ← Technischer Auth-Service
+│   │   │   ├── Dockerfile
+│   │   │   ├── Dockerfile.dev
 │   │   │   ├── specs/
 │   │   │   │   └── openapi.yaml              ← Login, Logout, Refresh, Password Reset
 │   │   │   └── src/
@@ -116,8 +127,15 @@ myapp-monorepo/
 ├── docker/
 │   ├── base-images/
 │   ├── configs/
+│   │   └── nginx.conf                         ← Reverse Proxy Config
 │   ├── scripts/
 │   └── init-scripts/
+│       ├── mysql-command/                     ← Schema-Init Command-DB
+│       │   └── 01-init.sql
+│       ├── mysql-projection/                  ← Schema-Init Projection-DB
+│       │   └── 01-init.sql
+│       └── mysql-auth/                        ← Schema-Init Auth-DB
+│           └── 01-init.sql
 │
 ├── config/
 │   ├── eslint/

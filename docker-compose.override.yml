@@ -1,0 +1,35 @@
+version: "3.9"
+
+# Local development overrides
+# This file is automatically loaded alongside docker-compose.yml
+
+services:
+  iam:
+    build:
+      dockerfile: packages/business/iam/Dockerfile.dev
+    volumes:
+      - ./packages/business/iam:/app/service
+      - ./packages/_shared:/app/shared
+    environment:
+      - NODE_ENV=development
+      - DEBUG=true
+
+  projection:
+    build:
+      dockerfile: packages/business/projection/Dockerfile.dev
+    volumes:
+      - ./packages/business/projection:/app/service
+      - ./packages/_shared:/app/shared
+    environment:
+      - NODE_ENV=development
+      - DEBUG=true
+
+  auth:
+    build:
+      dockerfile: packages/adapters/auth/Dockerfile.dev
+    volumes:
+      - ./packages/adapters/auth:/app/service
+      - ./packages/_shared:/app/shared
+    environment:
+      - NODE_ENV=development
+      - DEBUG=true
